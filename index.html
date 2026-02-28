@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whisper of Petals</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #080508; --petal-pink: #e8a0b4; --petal-deep: #c45c82; --gold: #d4af6a; --cream: #f5ede0;
+  }
+  body { background: var(--bg); overflow: hidden; font-family: 'Cormorant Garamond', serif; cursor: crosshair; }
+  #canvas { display: block; width: 100vw; height: 100vh; }
+  #petal-reveal {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    pointer-events: none; z-index: 100; opacity: 0; transition: opacity 0.6s ease;
+  }
+  #petal-reveal.show { pointer-events: all; opacity: 1; }
+  #petal-backdrop {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, rgba(20,4,12,0.93) 0%, rgba(8,5,8,0.98) 70%);
+    backdrop-filter: blur(6px);
+  }
+  #petal-card {
+    position: relative; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; gap: 28px; max-width: 480px; padding: 20px;
+    animation: cardIn 0.8s cubic-bezier(0.16,1,0.3,1) forwards;
+    opacity: 0; transform: translateY(40px) scale(0.95);
+  }
+  @keyframes cardIn { to { opacity: 1; transform: translateY(0) scale(1); } }
+  #petal-2d { width: 240px; height: 240px; filter: drop-shadow(0 0 28px rgba(232,160,180,0.65)) drop-shadow(0 0 55px rgba(196,92,130,0.35)); animation: petalFloat 3.5s ease-in-out infinite; }
+  @keyframes petalFloat { 0%,100%{transform:translateY(0) rotate(-3deg);} 50%{transform:translateY(-14px) rotate(3deg);} }
+  #petal-quote { font-family:'Playfair Display',serif; font-style:italic; font-size:clamp(1.05rem,2.4vw,1.45rem); color:var(--cream); line-height:1.75; letter-spacing:0.01em; text-shadow:0 2px 20px rgba(232,160,180,0.4); text-align:center; }
+  #petal-author { margin-top:10px; font-size:0.82rem; letter-spacing:0.16em; text-transform:uppercase; color:var(--gold); opacity:0.8; text-align:center; }
+  #petal-number { font-size:0.73rem; letter-spacing:0.22em; color:var(--petal-pink); opacity:0.5; text-transform:uppercase; }
+  #close-btn { margin-top:6px; padding:10px 32px; background:transparent; border:1px solid rgba(212,175,106,0.4); color:var(--gold); font-family:'Cormorant Garamond',serif; font-size:0.9rem; letter-spacing:0.15em; text-transform:uppercase; cursor:pointer; transition:all 0.3s ease; pointer-events:all; }
+  #close-btn:hover { background:rgba(212,175,106,0.1); border-color:rgba(212,175,106,0.8); color:var(--cream); }
+  #hint { position:fixed; bottom:30px; left:50%; transform:translateX(-50%); font-size:0.76rem; letter-spacing:0.22em; text-transform:uppercase; color:rgba(232,160,180,0.45); pointer-events:none; animation:hintPulse 2.5s ease-in-out infinite; white-space:nowrap; }
+  @keyframes hintPulse { 0%,100%{opacity:0.4;} 50%{opacity:0.85;} }
+  #title-overlay { position:fixed; top:28px; left:50%; transform:translateX(-50%); text-align:center; pointer-events:none; }
+  #title-overlay h1 { font-family:'Playfair Display',serif; font-size:clamp(0.95rem,1.8vw,1.25rem); font-weight:400; color:rgba(245,237,224,0.45); letter-spacing:0.28em; text-transform:uppercase; }
+  .divider { width:55px; height:1px; background:linear-gradient(90deg,transparent,var(--gold),transparent); margin:5px auto; }
+
+  /* ── INTRO SCREEN ── */
+  #intro {
+    position: fixed; inset: 0; z-index: 200;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: #080508;
+    pointer-events: all;
+    transition: opacity 1.8s ease;
+  }
+  #intro.fade-out { opacity: 0; pointer-events: none; }
+
+  #intro-inner {
+    display: flex; flex-direction: column; align-items: center;
+    opacity: 0;
+    animation: introReveal 1.4s cubic-bezier(0.16,1,0.3,1) 0.4s forwards;
+  }
+  @keyframes introReveal {
+    from { opacity: 0; transform: translateY(18px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  #intro-eyebrow {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 0.72rem; letter-spacing: 0.35em; text-transform: uppercase;
+    color: rgba(212,175,106,0.6); margin-bottom: 22px;
+  }
+
+  #intro-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2.4rem, 6vw, 4.2rem);
+    font-weight: 400; font-style: italic;
+    color: var(--cream); letter-spacing: 0.02em; line-height: 1.15;
+    text-align: center;
+    text-shadow: 0 0 60px rgba(232,160,180,0.3), 0 0 120px rgba(196,92,130,0.15);
+  }
+
+  #intro-divider {
+    width: 1px; height: 52px;
+    background: linear-gradient(180deg, transparent, rgba(212,175,106,0.6), transparent);
+    margin: 28px auto;
+    animation: lineGrow 1.2s ease 1.2s both;
+  }
+  @keyframes lineGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+  #intro-sub {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: clamp(0.85rem, 1.6vw, 1.0rem);
+    letter-spacing: 0.18em; text-transform: uppercase;
+    color: rgba(232,160,180,0.5);
+    animation: introReveal 1s ease 1.6s both;
+  }
+
+  #intro-btn {
+    margin-top: 44px; padding: 13px 40px;
+    background: transparent; border: 1px solid rgba(212,175,106,0.35);
+    color: var(--gold); font-family: 'Cormorant Garamond', serif;
+    font-size: 0.88rem; letter-spacing: 0.2em; text-transform: uppercase;
+    cursor: pointer; transition: all 0.4s ease;
+    animation: introReveal 1s ease 2s both;
+  }
+  #intro-btn:hover { background: rgba(212,175,106,0.08); border-color: rgba(212,175,106,0.75); color: var(--cream); letter-spacing: 0.28em; }
+
+  #intro-petals { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .ip { position: absolute; opacity: 0; animation: ipFall linear infinite; }
+  @keyframes ipFall {
+    0%   { transform: translateY(-40px) rotate(0deg);   opacity: 0; }
+    8%   { opacity: 0.3; }
+    92%  { opacity: 0.15; }
+    100% { transform: translateY(110vh) rotate(320deg); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<!-- INTRO SCREEN -->
+<div id="intro">
+  <div id="intro-petals"></div>
+  <div id="intro-inner">
+    <div id="intro-eyebrow">A midnight garden awaits</div>
+    <div id="intro-title">Let's take<br>a garden walk</div>
+    <div id="intro-divider"></div>
+    <div id="intro-sub">Step into the dark bloom</div>
+    <button id="intro-btn" onclick="beginWalk()">Enter the Garden</button>
+  </div>
+</div>
+
+<div id="title-overlay">
+  <h1>Whisper of Petals</h1>
+  <div class="divider"></div>
+</div>
+<div id="hint" style="opacity:0; transition: opacity 1.5s ease;">Click a petal or the floor to release it</div>
+<div id="petal-reveal">
+  <div id="petal-backdrop" onclick="closeReveal()"></div>
+  <div id="petal-card">
+    <div id="petal-number">Petal #<span id="petal-num">1</span></div>
+    <svg id="petal-2d" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div>
+      <div id="petal-quote"></div>
+      <div id="petal-author"></div>
+    </div>
+    <button id="close-btn" onclick="closeReveal()">Return to Garden</button>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const petalMessages = [
+  { quote: "Every bloom carries the memory of seeds once scattered in the dark.", author: "Garden of Whispers" },
+  { quote: "To fall is not to fail — the petal descends in perfect grace.", author: "Ode to Impermanence" },
+  { quote: "Even brief beauty reshapes the one who witnesses it.", author: "Transient Notes" },
+  { quote: "The flower does not mourn its petals. It trusts the wind.", author: "On Letting Go" },
+  { quote: "Nothing lost in falling — only flight by another name.", author: "Verses of the Grove" },
+  { quote: "A single petal holds the whole geometry of wonder.", author: "Small Infinities" },
+  { quote: "What drifts away was never truly gone — only changed in form.", author: "The Petal Theorem" },
+  { quote: "Bloom fiercely. Fall softly. Begin again.", author: "Seasonal Truths" },
+  { quote: "Silence between two petals is where fragrance lives.", author: "The Still Garden" },
+  { quote: "Even a falling petal casts a shadow worth loving.", author: "Afternoon Verse" },
+  { quote: "The rose does not explain itself. It simply opens.", author: "On Presence" },
+  { quote: "Each petal a door — and behind it, light.", author: "The Threshold" },
+  { quote: "Beauty is not in the staying. It is in the showing up.", author: "Ephemeral Notes" },
+];
+
+// ── RENDERER ──────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.3;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x080508);
+scene.fog = new THREE.FogExp2(0x080508, 0.036);
+
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 9, 15);
+camera.lookAt(0, 3, 0);
+
+// ── LIGHTS ────────────────────────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0x1a0814, 1.0));
+const spotMain = new THREE.SpotLight(0xffd8ee, 4, 50, Math.PI / 6, 0.35, 1.2);
+spotMain.position.set(2, 18, 6);
+spotMain.castShadow = true;
+spotMain.shadow.mapSize.set(2048, 2048);
+scene.add(spotMain);
+const fill = new THREE.PointLight(0x3010aa, 0.6, 35);
+fill.position.set(-10, 5, -5);
+scene.add(fill);
+const rim = new THREE.PointLight(0xff5080, 1.0, 25);
+rim.position.set(7, 7, -8);
+scene.add(rim);
+const topLight = new THREE.PointLight(0xfff0d0, 1.5, 20);
+topLight.position.set(0, 15, 0);
+scene.add(topLight);
+
+// ── FLOOR ─────────────────────────────────────────────────────────────────────
+const floorMesh = new THREE.Mesh(
+  new THREE.CircleGeometry(18, 72),
+  new THREE.MeshStandardMaterial({ color: 0x100810, roughness: 0.92, metalness: 0.08 })
+);
+floorMesh.rotation.x = -Math.PI / 2;
+floorMesh.receiveShadow = true;
+scene.add(floorMesh);
+
+// ── CURVED STEM ───────────────────────────────────────────────────────────────
+const stemCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 0, 0),
+  new THREE.Vector3(0.12, 1.1, 0.05),
+  new THREE.Vector3(-0.08, 2.3, 0),
+  new THREE.Vector3(0.04, 3.5, 0),
+  new THREE.Vector3(0, 4.5, 0),
+]);
+const stemMesh = new THREE.Mesh(
+  new THREE.TubeGeometry(stemCurve, 24, 0.065, 10, false),
+  new THREE.MeshStandardMaterial({ color: 0x2d6030, roughness: 0.75 })
+);
+stemMesh.castShadow = true;
+scene.add(stemMesh);
+
+// ── LEAVES ────────────────────────────────────────────────────────────────────
+function addLeaf(px, py, pz, rx, ry, rz) {
+  const s = new THREE.Shape();
+  s.moveTo(0,0); s.bezierCurveTo(-0.28, 0.22, -0.38, 0.85, 0, 1.5); s.bezierCurveTo(0.38, 0.85, 0.28, 0.22, 0, 0);
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(s, 14), new THREE.MeshStandardMaterial({ color: 0x2d6a34, roughness: 0.7, side: THREE.DoubleSide }));
+  m.position.set(px, py, pz); m.rotation.set(rx, ry, rz); m.castShadow = true; scene.add(m);
+}
+addLeaf(0.5, 1.5, 0,  -0.25,  0.55,  0.5);
+addLeaf(-0.55, 2.5, 0.1, -0.18, -0.5, -0.4);
+
+// ── CURVED PETAL GEOMETRY ─────────────────────────────────────────────────────
+// Parametric petal: u=0..1 (base→tip), v=-1..1 (width)
+function buildPetalGeo({ length=2.2, maxWidth=0.9, cupDepth=0.4, archHeight=0.35, tipCurl=0.25, uSegs=20, vSegs=16 } = {}) {
+  const positions = [], uvs = [], indices = [];
+
+  for (let ui = 0; ui <= uSegs; ui++) {
+    const u = ui / uSegs;
+    // Width envelope: zero at base, peak at ~40%, taper to tip
+    const w = maxWidth * 0.5 * Math.pow(Math.sin(u * Math.PI), 0.75) * (1 - u * 0.2);
+
+    // Forward arch (petal curves upward then the tip leans back)
+    const zFwd = archHeight * Math.sin(u * Math.PI) - tipCurl * Math.pow(u, 2.5) * length * 0.4;
+
+    for (let vi = 0; vi <= vSegs; vi++) {
+      const v = (vi / vSegs) * 2 - 1;  // -1..1 across width
+      const x = v * w;
+
+      // Cup shape: edges rise, center is lowest (like a real petal)
+      const cup = cupDepth * (v * v) * Math.sin(u * Math.PI * 0.9);
+
+      // Y position along length
+      const y = u * length;
+
+      positions.push(x, y + cup, zFwd);
+      uvs.push(vi / vSegs, u);
+    }
+  }
+
+  for (let ui = 0; ui < uSegs; ui++) {
+    for (let vi = 0; vi < vSegs; vi++) {
+      const a = ui * (vSegs + 1) + vi;
+      const b = a + 1;
+      const c = (ui + 1) * (vSegs + 1) + vi;
+      const d = c + 1;
+      indices.push(a, b, d,  a, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv',       new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// ── FLOWER BUILD ─────────────────────────────────────────────────────────────
+const FLOWER_Y = 4.6;
+const petals = [];
+const allPetalMeshes = [];
+let petalGlobalIdx = 0;
+
+const outerColors = [
+  { color: 0xca5e7a, emissive: 0x7a1e3a },
+  { color: 0xd46888, emissive: 0x882240 },
+  { color: 0xc45a74, emissive: 0x761c36 },
+  { color: 0xd06484, emissive: 0x84203e },
+  { color: 0xc85e78, emissive: 0x7c1e38 },
+];
+const midColors = [
+  { color: 0xec9cb8, emissive: 0xa83860 },
+  { color: 0xf0a8c0, emissive: 0xb04068 },
+  { color: 0xea98b4, emissive: 0xa43460 },
+  { color: 0xf2a4bc, emissive: 0xac3c64 },
+  { color: 0xee9ab2, emissive: 0xa63458 },
+];
+const innerColors = [
+  { color: 0xfaccd8, emissive: 0xcc6888 },
+  { color: 0xfcd4de, emissive: 0xd07090 },
+  { color: 0xf8c8d4, emissive: 0xc86488 },
+  { color: 0xfbd0dc, emissive: 0xcf6c8c },
+];
+
+function buildLayer(count, petalOpts, colors, tiltX, baseRadius, yOffset, angleOffset) {
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + angleOffset;
+    const geo = buildPetalGeo(petalOpts);
+
+    const c = colors[i % colors.length];
+    const mat = new THREE.MeshStandardMaterial({
+      color: c.color, emissive: c.emissive, emissiveIntensity: 0.15,
+      roughness: 0.28, metalness: 0.05, side: THREE.DoubleSide,
+    });
+
+    // Pivot group rotates around Y to place petal around the flower
+    const pivot = new THREE.Group();
+    pivot.rotation.y = angle;
+    pivot.position.set(0, FLOWER_Y + yOffset, 0);
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    // Tilt the petal outward (negative X = lean away from center/up)
+    mesh.rotation.x = tiltX;
+    // Nudge base to start at center
+    mesh.position.set(0, 0, baseRadius);
+
+    pivot.add(mesh);
+    scene.add(pivot);
+
+    const idx = petalGlobalIdx++;
+    const pd = {
+      pivot, mesh, index: idx, angle,
+      originalPivotY: FLOWER_Y + yOffset,
+      originalTiltX: tiltX,
+      falling: false, fallen: false,
+      fallVX: 0, fallVY: 0, fallVZ: 0,
+      fallRX: 0, fallRY: 0, fallRZ: 0,
+      worldPos: new THREE.Vector3(),
+      worldQuat: new THREE.Quaternion(),
+    };
+    petals.push(pd);
+    allPetalMeshes.push(mesh);
+  }
+}
+
+// Outer guard petals — open wide, cupped, lean outward heavily
+buildLayer(6, { length: 2.5, maxWidth: 1.05, cupDepth: 0.5, archHeight: 0.3, tipCurl: 0.5, uSegs:22, vSegs:18 },
+  outerColors, -Math.PI * 0.40, 0.22, -0.55, 0);
+
+// Mid petals — tilted well outward to avoid center clipping
+buildLayer(6, { length: 1.9, maxWidth: 0.75, cupDepth: 0.42, archHeight: 0.2, tipCurl: 0.15, uSegs:20, vSegs:16 },
+  midColors, -Math.PI * 0.38, 0.24, -0.55, Math.PI / 6);
+
+
+
+// ── CENTER ────────────────────────────────────────────────────────────────────
+// Receptacle
+const receptacle = new THREE.Mesh(
+  new THREE.SphereGeometry(0.38, 24, 16),
+  new THREE.MeshStandardMaterial({ color: 0xe8be28, roughness: 0.45, metalness: 0.15, emissive: 0xb88a08, emissiveIntensity: 0.3 })
+);
+receptacle.position.set(0, FLOWER_Y + 0.15, 0);
+scene.add(receptacle);
+
+// Stamens
+for (let i = 0; i < 32; i++) {
+  const r = Math.random() * 0.28;
+  const a = Math.random() * Math.PI * 2;
+  const h = 0.14 + Math.random() * 0.22;
+  const stalk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.011, 0.013, h, 5),
+    new THREE.MeshStandardMaterial({ color: 0xf8e050, emissive: 0xf0c000, emissiveIntensity: 0.45 })
+  );
+  stalk.position.set(Math.cos(a)*r, FLOWER_Y + 0.15 + h/2, Math.sin(a)*r);
+  scene.add(stalk);
+  const anther = new THREE.Mesh(
+    new THREE.SphereGeometry(0.023, 6, 6),
+    new THREE.MeshStandardMaterial({ color: 0xffee80, emissive: 0xffe040, emissiveIntensity: 0.8 })
+  );
+  anther.position.set(Math.cos(a)*r, FLOWER_Y + 0.15 + h + 0.025, Math.sin(a)*r);
+  scene.add(anther);
+}
+
+// ── AMBIENT PARTICLES ─────────────────────────────────────────────────────────
+const PC = 80;
+const pGeo = new THREE.BufferGeometry();
+const pArr = new Float32Array(PC * 3);
+const pPhase = new Float32Array(PC);
+for (let i = 0; i < PC; i++) {
+  pArr[i*3]=(Math.random()-0.5)*20; pArr[i*3+1]=Math.random()*10; pArr[i*3+2]=(Math.random()-0.5)*20;
+  pPhase[i]=Math.random()*Math.PI*2;
+}
+pGeo.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+scene.add(new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xf0a0c8, size: 0.065, transparent: true, opacity: 0.4, sizeAttenuation: true })));
+
+// ── RAYCASTER ─────────────────────────────────────────────────────────────────
+const raycaster = new THREE.Raycaster();
+const mouse2 = new THREE.Vector2();
+let revealOpen = false;
+let petalsDropped = 0;
+let pendingReveal = null;
+
+canvas.addEventListener('click', e => {
+  if (revealOpen) return;
+  mouse2.x =  (e.clientX / window.innerWidth)  * 2 - 1;
+  mouse2.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse2, camera);
+
+  // Direct hit on petal mesh
+  const activeMeshes = petals.filter(p => !p.fallen && !p.falling).map(p => p.mesh);
+  const hits = raycaster.intersectObjects(activeMeshes);
+  if (hits.length > 0) {
+    const pd = petals.find(p => p.mesh === hits[0].object);
+    if (pd) { triggerFall(pd); return; }
+  }
+
+  // Floor click → nearest petal by angle
+  const floorHits = raycaster.intersectObject(floorMesh);
+  if (floorHits.length > 0) {
+    const pt = floorHits[0].point;
+    let best = null, bestD = Infinity;
+    for (const pd of petals) {
+      if (pd.fallen || pd.falling) continue;
+      const fx = Math.sin(pd.angle) * 2.5;
+      const fz = Math.cos(pd.angle) * 2.5;
+      const d  = Math.hypot(pt.x - fx, pt.z - fz);
+      if (d < bestD) { bestD = d; best = pd; }
+    }
+    if (best && bestD < 6) triggerFall(best);
+  }
+});
+
+function triggerFall(pd) {
+  pd.falling = true;
+  // Snapshot world transform
+  pd.mesh.updateMatrixWorld(true);
+  pd.mesh.getWorldPosition(pd.worldPos);
+  pd.mesh.getWorldQuaternion(pd.worldQuat);
+  // Detach from pivot → world space
+  pd.pivot.remove(pd.mesh);
+  scene.add(pd.mesh);
+  pd.mesh.position.copy(pd.worldPos);
+  pd.mesh.quaternion.copy(pd.worldQuat);
+  // Physics velocities
+  pd.fallVX = (Math.random()-0.5)*0.05;
+  pd.fallVY = 0.01;
+  pd.fallVZ = (Math.random()-0.5)*0.05;
+  pd.fallRX = (Math.random()-0.5)*0.07;
+  pd.fallRY = (Math.random()-0.5)*0.04;
+  pd.fallRZ = (Math.random()-0.5)*0.06;
+}
+
+function showReveal(pd) {
+  revealOpen = true;
+  petalsDropped++;
+  const msg = petalMessages[pd.index % petalMessages.length];
+  document.getElementById('petal-num').textContent = petalsDropped;
+  document.getElementById('petal-quote').textContent = `"${msg.quote}"`;
+  document.getElementById('petal-author').textContent = `— ${msg.author}`;
+
+  const hex  = '#' + pd.mesh.material.color.getHexString();
+  // Derive a deeper shade of the petal color for the gradient edge (not the dark emissive)
+  const col = pd.mesh.material.color;
+  const deepHex = '#' + new THREE.Color(col.r * 0.55, col.g * 0.45, col.b * 0.55).getHexString();
+  document.getElementById('petal-2d').innerHTML = `
+    <defs>
+      <radialGradient id="pg" cx="50%" cy="60%" r="55%">
+        <stop offset="0%" stop-color="${hex}" stop-opacity="1"/>
+        <stop offset="60%" stop-color="${deepHex}" stop-opacity="0.85"/>
+        <stop offset="100%" stop-color="${deepHex}" stop-opacity="0.5"/>
+      </radialGradient>
+      <filter id="glow">
+        <feGaussianBlur stdDeviation="4" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <g transform="translate(100,110) rotate(${(pd.index * 45) % 360})">
+      <path d="M0,0 C-40,30 -60,100 0,180 C60,100 40,30 0,0 Z"
+            fill="url(#pg)" filter="url(#glow)"
+            transform="translate(0,-90) scale(0.9)"/>
+      <line x1="0" y1="-88" x2="0" y2="98"
+            stroke="rgba(255,255,255,0.25)" stroke-width="1.5"
+            transform="translate(0,-2) scale(0.9)"/>
+      <line x1="0" y1="-30" x2="-22" y2="20"
+            stroke="rgba(255,255,255,0.12)" stroke-width="1"
+            transform="scale(0.9) translate(0,-2)"/>
+      <line x1="0" y1="-30" x2="22" y2="20"
+            stroke="rgba(255,255,255,0.12)" stroke-width="1"
+            transform="scale(0.9) translate(0,-2)"/>
+    </g>`;
+
+  const card = document.getElementById('petal-card');
+  card.style.animation = 'none'; void card.offsetWidth;
+  card.style.animation = 'cardIn 0.8s cubic-bezier(0.16,1,0.3,1) forwards';
+  document.getElementById('petal-reveal').classList.add('show');
+}
+
+function closeReveal() {
+  document.getElementById('petal-reveal').classList.remove('show');
+  revealOpen = false;
+}
+
+// ── INTRO FLOATING PETALS ────────────────────────────────────────────────────
+const introPetalColors = ['#d4698a','#e07898','#ec9cb8','#f0a8c0','#faccd8','#cc6282'];
+const ipContainer = document.getElementById('intro-petals');
+for (let i = 0; i < 14; i++) {
+  const el = document.createElement('div');
+  el.className = 'ip';
+  const size = 18 + Math.random() * 22;
+  const col = introPetalColors[Math.floor(Math.random() * introPetalColors.length)];
+  el.style.cssText = `
+    left: ${Math.random()*100}%;
+    width: ${size}px; height: ${size * 1.7}px;
+    animation-duration: ${7 + Math.random()*8}s;
+    animation-delay: ${Math.random()*8}s;
+  `;
+  // SVG petal
+  el.innerHTML = `<svg viewBox="0 0 40 70" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%">
+    <path d="M20,2 C5,12 2,38 20,66 C38,38 35,12 20,2 Z" fill="${col}" opacity="0.7"/>
+    <line x1="20" y1="5" x2="20" y2="62" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+  </svg>`;
+  ipContainer.appendChild(el);
+}
+
+// ── CINEMATIC WALK ───────────────────────────────────────────────────────────
+// Camera starts far away low-angle (ground level walk) then sweeps up to flower
+let introActive = true;
+let walkProgress = 0; // 0 = not started, 1 = complete
+let walkStarted = false;
+
+// Start position: far back, low, ground-level
+const CAM_START = new THREE.Vector3(0, 1.2, 32);
+const CAM_END   = new THREE.Vector3(0, 9, 15);
+const TARGET_START = new THREE.Vector3(0, 2, 18);
+const TARGET_END   = new THREE.Vector3(0, 3.8, 0);
+
+// Set camera to start pos immediately (scene renders behind intro)
+camera.position.copy(CAM_START);
+camera.lookAt(TARGET_START);
+
+function beginWalk() {
+  // Fade out intro
+  const intro = document.getElementById('intro');
+  intro.classList.add('fade-out');
+  setTimeout(() => { intro.style.display = 'none'; }, 1900);
+
+  // Start walk animation after brief pause
+  setTimeout(() => {
+    walkStarted = true;
+  }, 600);
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2;
+}
+
+// ── ANIMATION LOOP ────────────────────────────────────────────────────────────
+let time = 0, camAngle = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  time += 0.01;
+
+  if (walkStarted && walkProgress < 1) {
+    walkProgress = Math.min(1, walkProgress + 0.004); // ~5 seconds total
+    const e = easeInOutCubic(walkProgress);
+
+    camera.position.lerpVectors(CAM_START, CAM_END, e);
+    const target = new THREE.Vector3().lerpVectors(TARGET_START, TARGET_END, e);
+    camera.lookAt(target);
+
+    if (walkProgress >= 1) {
+      walkStarted = false;
+      introActive = false;
+      // Show hint after walk completes
+      document.getElementById('hint').style.opacity = '1';
+    }
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (introActive) {
+    renderer.render(scene, camera);
+    return;
+  }
+
+  camAngle += 0.0009;
+
+  camera.position.x = Math.sin(camAngle) * 15;
+  camera.position.z = Math.cos(camAngle) * 15;
+  camera.position.y = 9 + Math.sin(time * 0.25) * 0.4;
+  camera.lookAt(0, 3.8, 0);
+
+  // Gentle breathing for non-fallen petals
+  for (const pd of petals) {
+    if (pd.fallen || pd.falling) continue;
+    const b = Math.sin(time * 0.6 + pd.index * 0.7) * 0.018;
+    pd.pivot.position.y = pd.originalPivotY + b;
+    pd.mesh.rotation.z  = Math.sin(time * 0.45 + pd.index * 1.2) * 0.018;
+  }
+
+  // Fall physics
+  for (const pd of petals) {
+    if (!pd.falling || pd.fallen) continue;
+    pd.fallVY -= 0.004;  // gravity
+    pd.fallVX *= 0.992;  // drag
+    pd.fallVZ *= 0.992;
+    pd.mesh.position.x += pd.fallVX;
+    pd.mesh.position.y += pd.fallVY;
+    pd.mesh.position.z += pd.fallVZ;
+    pd.mesh.rotation.x += pd.fallRX;
+    pd.mesh.rotation.y += pd.fallRY;
+    pd.mesh.rotation.z += pd.fallRZ;
+    pd.fallRX *= 0.97; pd.fallRZ *= 0.97;
+
+    if (pd.mesh.position.y < 0.12) {
+      pd.mesh.position.y = 0.1;
+      pd.falling = false; pd.fallen = true;
+      if (!pendingReveal) {
+        pendingReveal = pd;
+        setTimeout(() => { if (pendingReveal) { showReveal(pendingReveal); pendingReveal = null; } }, 350);
+      }
+    }
+  }
+
+  // Particles
+  for (let i = 0; i < PC; i++) {
+    pArr[i*3+1] -= 0.009;
+    pArr[i*3]   += Math.sin(time + pPhase[i]) * 0.003;
+    if (pArr[i*3+1] < 0) {
+      pArr[i*3]=(Math.random()-0.5)*20; pArr[i*3+1]=10; pArr[i*3+2]=(Math.random()-0.5)*20;
+    }
+  }
+  pGeo.attributes.position.needsUpdate = true;
+
+  rim.intensity = 0.9 + Math.sin(time * 1.4) * 0.2;
+  receptacle.material.emissiveIntensity = 0.25 + Math.sin(time * 2.1) * 0.1;
+
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+canvas.addEventListener('click', () => {
+  if (introActive) return;
+  const h = document.getElementById('hint');
+  h.style.transition = 'opacity 1.2s'; h.style.opacity = '0';
+}, { once: true });
+</script>
+</body>
+</html>
